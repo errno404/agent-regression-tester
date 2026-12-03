@@ -2,6 +2,9 @@ import { defineConfig } from "@playwright/test";
 
 // Two real servers with rule-based agents and throwaway databases: a local operator
 // instance, and a public instance configured like the hosted one.
+// PUBLIC_URL=https://… runs the public journey against a deployed instance instead.
+const deployed = process.env.PUBLIC_URL;
+
 export default defineConfig({
   testDir: "e2e",
   workers: 1,
@@ -9,9 +12,9 @@ export default defineConfig({
   use: { trace: "retain-on-failure", channel: process.env.CI ? undefined : "chrome" },
   projects: [
     { name: "local", testMatch: "journey.spec.ts", use: { baseURL: "http://127.0.0.1:8765" } },
-    { name: "public", testMatch: "public.spec.ts", use: { baseURL: "http://127.0.0.1:8766" } },
+    { name: "public", testMatch: "public.spec.ts", use: { baseURL: deployed ?? "http://127.0.0.1:8766" } },
   ],
-  webServer: [
+  webServer: deployed ? [] : [
     {
       command: "rm -rf ../data/e2e.db* && cd .. && uv run art serve --port 8765",
       url: "http://127.0.0.1:8765/health",

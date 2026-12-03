@@ -234,13 +234,13 @@ export function Evaluations({ selected }: { selected: string | null }) {
       {runs.error && <Notice tone="error">{runs.error}</Notice>}
       {runs.loading && <Notice>Loading runs…</Notice>}
       {runs.data?.length === 0 && <Notice>No runs yet. Choose an agent and a dataset above.</Notice>}
-      {scripted.length > 0 && (
-        <RunTable title="Rule-based runs" runs={scripted} selected={selected}
-          note={publicRuns ? "No language model. Temporary: removed within an hour." : "No language model."} />
-      )}
       {recorded.length > 0 && (
         <RunTable title="Real LLM runs" runs={recorded} selected={selected}
           note="Recorded executions of an actual language model." />
+      )}
+      {scripted.length > 0 && (
+        <RunTable title="Rule-based runs" runs={scripted} selected={selected}
+          note={publicRuns ? "No language model. Temporary: removed within an hour." : "No language model."} />
       )}
     </div>
   );

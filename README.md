@@ -11,7 +11,7 @@ versions case by case, and shows the recorded tool calls behind every failure.
 trials, but the interval includes zero, so the tool does not call it an improvement.*
 
 **Try it:** https://agent-regression-tester.onrender.com (free hosting; the first request can take
-about a minute) · **Watch:** [captioned walkthrough](docs/media/walkthrough.mp4)
+about a minute) · **Watch:** [90-second captioned walkthrough](docs/media/walkthrough.mp4)
 
 ## Why it matters
 

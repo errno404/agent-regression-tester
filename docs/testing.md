@@ -11,3 +11,12 @@ failed for all eight. This is a spot check, not a mutation-testing tool.
 
 CI additionally runs a deliberately worse rule-based agent against a better one and requires
 `art compare` to exit non-zero.
+
+Public mode is covered by `tests/test_public.py` and `web/e2e/public.spec.ts`. The browser journey
+also runs against a deployed instance:
+
+```bash
+cd web && PUBLIC_URL=https://agent-regression-tester.onrender.com npx playwright test --project=public
+```
+
+It creates two temporary runs there and counts against the start limit.
