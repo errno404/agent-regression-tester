@@ -20,3 +20,8 @@ cd web && PUBLIC_URL=https://agent-regression-tester.onrender.com npx playwright
 ```
 
 It creates two temporary runs there and counts against the start limit.
+
+## Deployment
+
+The hosted service deploys `main` automatically, and only after the GitHub Actions checks for that
+commit pass (Render setting "After CI Checks Pass").
