@@ -23,13 +23,15 @@ ${box(60, 20, 250, "Web interface", "React: evaluate, compare, investigate")}
 ${box(650, 20, 250, "Command line", "art run, compare, inspect")}
 ${box(60, 120, 250, "HTTP API", "FastAPI, access modes, rate limits")}
 ${box(355, 220, 250, "Runner", "one evaluation at a time")}
-${box(355, 320, 250, "Evaluator", "fixed checks, no model judge")}
+${box(355, 320, 250, "Evaluator", "returns results to the runner")}
 ${box(355, 420, 250, "SQLite", "runs and trials")}
 ${box(660, 220, 240, "Agent adapter", "your code, or the example agent")}
 ${box(660, 320, 240, "Model and read-only tools", "or rule-based, no model")}
 ${box(40, 420, 250, "Temporary SQLite", "public visitor runs only", 'stroke-dasharray="5 4"')}
 ${arrow(185, 82, 185, 118)}${arrow(185, 182, 353, 245)}${arrow(700, 82, 575, 218)}
-${arrow(480, 282, 480, 318)}${arrow(480, 382, 480, 418)}${arrow(605, 251, 658, 251)}${arrow(780, 282, 780, 318)}
+${arrow(480, 282, 480, 318)}
+<path d="M605 270 L632 270 L632 451 L607 451" fill="none" stroke="#525252" marker-end="url(#a)"/>
+${text(640, 420, "runner saves trials", 12, 'fill="#525252"')}${arrow(605, 251, 658, 251)}${arrow(780, 282, 780, 318)}
 ${arrow(165, 182, 165, 418)}
 <path d="M310 160 L330 160 L330 451 L353 451" fill="none" stroke="#525252" marker-end="url(#a)"/>
 ${text(336, 405, "reads", 12, 'fill="#525252"')}

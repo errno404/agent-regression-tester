@@ -11,7 +11,8 @@ flowchart LR
   A --> M[Model with native tool calling]
   A --> T[Registered read-only tools]
   R --> V[Evaluator: deterministic checks]
-  V --> DB[(SQLite)]
+  V -->|check results| R
+  R -->|saves each trial| DB[(SQLite, through storage.py)]
   DB --> C[Comparison and failure views]
 ```
 
