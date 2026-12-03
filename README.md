@@ -1,173 +1,141 @@
 # Agent Regression Tester
 
-You changed your agent's prompt, model or tools. **Did it break something that used to work?**
+Regression testing for tool-calling AI agents. Run evaluations, compare versions and investigate
+failures using recorded execution evidence.
 
-Agent Regression Tester runs a tool-calling agent against a fixed set of cases, compares two
-versions case by case, and shows the recorded tool calls behind every failure.
+[Live application](https://agent-regression-tester.onrender.com) · [Quickstart](#quickstart) ·
+[Documentation](#documentation)
 
-![Two prompt versions compared on 32 held-out cases: a verdict, a 95% interval and per-version metrics](docs/media/compare.png)
+![Two prompt versions compared on 32 held-out cases: pass rates, the difference and its 95% interval](docs/media/compare.png)
 
-*The recorded experiment: two prompts for one local language model. The new prompt passed more
-trials, but the interval includes zero, so the tool does not call it an improvement.*
+## Overview
 
-**Try it:** https://agent-regression-tester.onrender.com (free hosting; the first request can take
-about a minute) · **Watch:** [90-second captioned walkthrough](docs/media/walkthrough.mp4)
+A new agent version can perform better on average while breaking individual behaviors. This tool
+runs an agent against fixed cases, checks each trial with deterministic rules, compares two
+versions case by case, and keeps the tool calls behind every result.
 
-## Why it matters
-
-An agent can sound right while calling the wrong tool, inventing evidence or giving up after one
-error. A single overall score hides which cases changed, and a few points of difference can be
-noise. This tool checks behaviour with fixed rules, compares the same cases side by side, and
-says when the data cannot support a conclusion.
-
-## Two kinds of run
-
-| | Rule-based run | Real LLM run |
-|---|---|---|
-| What answers | Two hand-written programs, **no language model** | A language model with native tool calling |
-| On the hosted site | Anyone can start one; temporary | Recorded results only; read-only |
-| What it shows | How the workflow works | What actually happened in the experiment |
-
-The two rule-based agents are written to differ (one retries and checks deployments, one does
-not), so their comparison demonstrates the tool. It is not a finding about AI.
-
-## The three features
-
-**1. Run evaluations.** Pick an agent version, a dataset and a number of trials. Each trial ends
-as passed, failed, execution error, invalid or cancelled.
-
-![A rule-based evaluation: 16 trials with outcomes and the first reason each failed trial did not pass](docs/media/evaluations.png)
-
-**2. Compare versions.** Same cases, model and settings. You get per-case changes, tool calls,
-latency, tokens, and a verdict with a 95% interval (top screenshot). Below it, every case:
-
-![Case by case: 2 regressed and 5 improved cases of the real experiment, with each version's pass rate](docs/media/compare-cases.png)
-
-**3. Investigate failures.** The task, what was expected, what the agent answered, every check,
-and each tool call with its arguments and result.
-
-![A failed trial from the real experiment: why it failed, the task, and the expected and actual answers](docs/media/failure.png)
-
-Further down the same page are the checks and the recorded tool calls:
-
-![The checks of that trial and one recorded search_logs call with its arguments and result](docs/media/tool-evidence.png)
-
-Note that "evidence supports" passes here although the diagnosis is wrong. It compares the cited
-ids with the evidence for the **correct** cause: this agent found the right log lines and drew the
-wrong conclusion from them.
-
-## Try the hosted site in two minutes
-
-1. Press **Run evaluation** (the defaults are filled in).
-2. Choose `scripted-careful` and run again.
-3. Press **Compare with scripted-basic**. In the **Case by case** table, click an improved case's
-   percentage in the **Baseline** column to see why it failed.
-
-Visitor runs are shared with other visitors, limited to 10 per 10 minutes per client, and removed
-within an hour. They are stored apart from the experiment, which cannot be changed.
+It does not work out which tool call *caused* a failure. It shows which checks failed and what the
+agent actually did.
 
 ## Quickstart
 
-Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and Node 20.19+ or 22.
+**Hosted.** Open the [live application](https://agent-regression-tester.onrender.com) (free
+hosting; the first request can take about a minute):
+
+1. Press **Run evaluation**.
+2. Choose `scripted-careful` and run again.
+3. Press **Compare with scripted-basic**. In **Case by case**, click an improved case's
+   **Baseline** percentage to see why it failed.
+
+These two agents are **rule-based programs, not language models**, written to differ so you can try
+the workflow. Visitor runs are rate limited and removed within an hour. The recorded real-model
+experiment is listed separately and is read-only.
+
+**Locally.** Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and Node 20.19+ or 22.
 
 ```bash
 git clone https://github.com/errno404/agent-regression-tester.git
 cd agent-regression-tester
 make setup
-```
-
-Start it with the rule-based agents (no key needed):
-
-```bash
 ART_ENABLE_SCRIPTED=1 make serve
 ```
 
-Open http://127.0.0.1:8000. To load the recorded experiment into your local database:
+Open http://127.0.0.1:8000. To load the recorded experiment:
 
 ```bash
 uv run art import experiments/published/run-heldout-v1.json experiments/published/run-heldout-v2.json
 ```
 
-To evaluate a real model, use any OpenAI-compatible endpoint that supports native tool calling:
+To evaluate a real model, use an OpenAI-compatible endpoint that supports native tool calling
+(this may cost money):
 
 ```bash
 export ART_MODEL=<model> OPENAI_API_KEY=<key>   # or ART_MODEL_BASE_URL=<local url>
 uv run art run --agent incident-v1 --dataset incident-smoke
 ```
 
-This calls your model and may cost money.
+Command line: `art run | compare | inspect | export | import | list | serve`.
 
-Command line: `art run | compare | inspect | export | import | list | serve`. `art compare` exits
-1 on a meaningful regression or an invalid comparison, so CI can block those. It exits 0 for every
-other verdict, **including inconclusive**. API reference:
-`/api/docs`.
+## Core features
 
-## How it works
+- **Evaluate.** Run an agent version on a dataset with 1 to 10 trials per case. Each trial is
+  passed, failed, execution error, invalid or cancelled. Checks cover required and forbidden
+  tools, arguments, tool success, the structured outcome and cited evidence.
+- **Compare.** Per-case changes, tool calls, latency, tokens and a verdict with a 95% interval.
+  Both runs must share the agent, model, model settings, cases, tool data, evaluator, trial count
+  and limits. It compares a change such as a new prompt, not different models.
+- **Investigate.** The task, the expectation, the agent's structured response, every check, and
+  each recorded tool call with its arguments and result.
 
-The **engine** (`src/agent_regression_tester`) knows only one adapter method,
-`run(task, context) -> AgentResult`. The **reference agent** (`examples/incident_agent`) is
-something to test it on: a read-only incident investigator with four tools over synthetic
-telemetry. To test your own agent, write a [local adapter](docs/adapters.md).
+The evidence check tests whether cited record IDs were returned and meet the case's predefined
+evidence requirements. It does not judge whether the explanation is true: an agent can cite the
+right records and still reach the wrong conclusion.
 
-![Architecture: the web interface and command line share one runner, evaluator and SQLite store; public visitor runs use a separate temporary store](docs/media/architecture.png)
+## Architecture
 
-- **Checks are deterministic:** required or forbidden tools, argument values, tool success, a
-  structured diagnosis, cited evidence that a tool really returned, and whether that evidence is
-  support for the correct cause. Free-text explanations are not judged.
-- **Missing is not empty:** a missing trace makes a trial invalid; an empty trace is judged.
-- **Uncertainty:** the difference in each case's pass rate is resampled over cases (10,000
-  replicates, fixed seed). Repeated trials are not counted as new cases.
-- **Verdicts** use a 5-point margin chosen for this project, not an industry standard:
-  improvement, meaningful regression, no meaningful regression, inconclusive, invalid.
+![The web interface and command line share one runner, evaluator and SQLite store; public visitor runs use a separate temporary store](docs/media/architecture.png)
 
-More in [docs/architecture.md](docs/architecture.md).
+The engine (`src/agent_regression_tester`) calls an agent through one method,
+`run(task, context) -> AgentResult`, so you can [connect your own](docs/adapters.md). The included
+agent (`examples/incident_agent`) investigates synthetic service incidents with four read-only
+tools.
 
-## The real experiment
+## Experiment
 
-Two prompts for one local model (Qwen2.5-7B-Instruct, 4-bit), 32 held-out cases, 3 trials each:
-192 executions, no execution errors.
+Two prompts, one local model (Qwen2.5-7B-Instruct, 4-bit, through an OpenAI-compatible endpoint
+with the OpenAI Python SDK), 32 held-out cases, 3 trials per case per version: 192 executions.
 
 | | Original prompt | New prompt |
 |---|---|---|
 | Trials passed | 53/96 (55.2%) | 60/96 (62.5%) |
+| Prompt tokens | 289,558 | 473,844 |
 
-- Difference **+7.3 points**, 95% interval **−4.2 to +20.8**: no meaningful regression, and
-  **an improvement is not established**.
-- 5 cases improved, 2 regressed, 25 unchanged.
-- The new prompt cost more: prompt tokens 289,558 → 473,844 (+64%), tool calls 390 → 444, p95
-  latency 23.6 s → 26.6 s. Median latency stayed at 17.8 s.
-- Recovery went from 0/18 to 7/18. Tool selection fell from 12/15 to 8/15, partly because the new
-  prompt's answers sometimes used a root-cause label that does not exist.
-- **The new prompt had a simulator-specific advantage:** it names the kinds of log message the
-  simulator writes. Do not read the result as evidence about other systems.
+- Difference +7.3 percentage points, 95% case-bootstrap interval −4.2 to +20.8. **An improvement
+  is not established.** The result meets the no-meaningful-regression rule set beforehand (5-point
+  margin), which does not show the versions are equivalent.
+- 5 cases improved, 2 regressed, 25 unchanged. The failed trials in both regressed cases answered
+  `key_error`, which is outside the allowed root-cause labels, although the KeyError was in the
+  synthetic logs.
+- The new prompt used about 64% more prompt tokens. Monetary cost was not measured.
+- Synthetic incidents; cases, checks and prompts by one author. **The new prompt had a
+  simulator-specific advantage:** it names log messages the simulator writes.
 
-The cases, prompts and evaluator were frozen before these runs; CI checks they have not changed.
+Prompts, cases and evaluator were frozen before the held-out runs.
 [Method and limitations](experiments/REPORT.md) · [tables](experiments/RESULTS.md) ·
 [raw runs](experiments/published)
 
-## Tests
+## Tests and CI/CD
 
 ```bash
 make check
 ```
 
-Python tests, frontend unit tests, and Playwright journeys against real servers, including a
-public instance. CI also builds and smoke-tests the container and checks that a deliberately worse
-agent is blocked. CI never calls a paid model. See [docs/testing.md](docs/testing.md).
+95 automated tests (83 Python, 5 frontend unit, 7 browser); 96% line coverage on the evaluator,
+84% across the Python code. CI never calls a paid model.
+
+GitHub Actions runs lint and tests, builds and smoke-tests the container, and checks that a
+deliberately worse agent is blocked. Render is configured to deploy `main` after those checks pass.
+
+To gate your own CI, `art compare` exits 1 on a meaningful regression or an invalid comparison.
+It exits 0 for every other verdict, **including inconclusive**.
 
 ## Limitations
 
-- Synthetic incidents with six fault types, written by the same person as the checks.
-- One small local model in the experiment.
 - The hosted site cannot run a language model.
-- One process, one evaluation at a time, no user accounts.
-- Rate limits are held in memory and reset on restart; they are not denial-of-service protection.
-- A hung custom adapter cannot be forcibly stopped.
-- Secret redaction is pattern-based. Cost is not estimated.
-- Keeping run history needs a persistent disk, which the free host does not have.
+- One process, one evaluation at a time, no user accounts or multi-tenant isolation.
+- Rate limits are held in memory. They are not denial-of-service protection.
+- Checks cover structure and citations, not every sentence the agent writes.
+- A hung custom adapter cannot be forcibly stopped. Secret redaction is pattern-based.
+- Cost is not estimated. Keeping history needs a persistent disk.
 
-Security details: [SECURITY.md](SECURITY.md). Design reasoning:
-[engineering guide](docs/engineering-guide.md).
+## Documentation
+
+- [Connecting your agent](docs/adapters.md)
+- [Architecture and decisions](docs/architecture.md)
+- [Engineering guide](docs/engineering-guide.md)
+- [Security](SECURITY.md)
+- [Testing record](docs/testing.md)
+- [90-second captioned walkthrough](docs/media/walkthrough.mp4) (optional)
 
 ## License
 
