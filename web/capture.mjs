@@ -1,7 +1,10 @@
 // Screenshots and a walkthrough video of the running app, from whatever runs it has stored.
 // Usage: node capture.mjs http://127.0.0.1:8890 ../docs/media
 import { chromium } from "@playwright/test";
-import { mkdirSync, renameSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const [base, out] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
@@ -40,8 +43,21 @@ await open(social, urls.compare);
 await social.screenshot({ path: `${out}/social-preview.png` });
 
 // Walkthrough with plain captions, about 80 seconds.
-const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, recordVideo: { dir: out, size: { width: 1280, height: 720 } } });
+const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 const film = await context.newPage();
+// Frames of the live app, timestamped, assembled with the system ffmpeg.
+const dir = mkdtempSync(join(tmpdir(), "art-frames-"));
+const frames = [];
+let filming = true;
+const camera = (async () => {
+  while (filming) {
+    const path = join(dir, `${String(frames.length).padStart(5, "0")}.jpg`);
+    const at = Date.now();
+    try { await film.screenshot({ path, type: "jpeg", quality: 85 }); frames.push({ path, at }); }
+    catch { /* the page was navigating */ }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+})();
 const say = async (text, seconds) => {
   await film.evaluate((t) => {
     let el = document.getElementById("caption");
@@ -78,8 +94,13 @@ await film.locator("details").filter({ hasText: "search_logs" }).first().locator
 await say("The recorded tool calls, arguments and results are the evidence. No hidden reasoning is shown.", 9);
 await scroll(300);
 await say("Synthetic incidents, one small model: see the README for limits.", 6);
-const video = film.video();
+filming = false;
+await camera;
+const list = frames.map((f, i) => `file '${f.path}'\nduration ${((frames[i + 1]?.at ?? f.at + 500) - f.at) / 1000}`).join("\n");
+writeFileSync(join(dir, "list.txt"), `${list}\n`);
+execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(dir, "list.txt"),
+  "-vf", "fps=10,format=yuv420p", "-c:v", "libx264", "-crf", "28", "-movflags", "+faststart", `${out}/walkthrough.mp4`]);
+rmSync(dir, { recursive: true });
 await context.close();
-renameSync(await video.path(), `${out}/walkthrough.webm`);
 await browser.close();
 console.log({ failed: failed.trial_id, fixed });

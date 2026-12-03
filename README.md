@@ -5,7 +5,14 @@ Regression testing for tool-calling AI agents. Run evaluations, compare versions
 For engineers who change an agent's prompt, model or tools and need to know:
 **does it work, did my change break something that worked, and what evidence explains a failure?**
 
-<!-- screenshot -->
+![Comparing two prompt versions on 32 held-out cases](docs/media/compare.png)
+
+**Walkthrough** ([63-second video](docs/media/walkthrough.mp4)): pick an agent and dataset and run
+it → compare two runs → open a changed case → read the checks and the recorded tool calls.
+
+| Run results | Failure investigation | Tool evidence | Mobile |
+|---|---|---|---|
+| ![](docs/media/evaluations.png) | ![](docs/media/failure.png) | ![](docs/media/tool-evidence.png) | ![](docs/media/mobile.png) |
 
 ## Quickstart
 
@@ -23,7 +30,11 @@ Try it with no model (rule-based agents, labelled "scripted" everywhere):
 ART_ENABLE_SCRIPTED=1 make serve
 ```
 
-Open http://127.0.0.1:8000.
+Open http://127.0.0.1:8000. To browse the stored real-model experiment:
+
+```bash
+uv run art import experiments/published/run-heldout-v1.json experiments/published/run-heldout-v2.json
+```
 
 Run a real agent with any OpenAI-compatible endpoint that supports native tool calling:
 
@@ -69,6 +80,25 @@ there is no remote-agent or upload integration, and no framework plugins.
   regression (not below −5), inconclusive (otherwise, or fewer than 10 cases), invalid
   (incompatible runs, unfinished runs, invalid trials, or over 5% execution errors).
 
+## Real experiment
+
+Two prompts for the same local model (Qwen2.5-7B-Instruct 4-bit), 32 held-out cases, 3 trials
+each: 192 executions, no execution errors.
+
+| | baseline | candidate |
+|---|---|---|
+| Passed | 53/96 (55.2%) | 60/96 (62.5%) |
+
+Difference +7.3 points, 95% interval −4.2 to +20.8: **no meaningful regression, and an
+improvement is not established.** Under the average, 5 cases improved and 2 regressed: recovery
+went from 0/18 to 7/18, while tool selection fell from 12/15 to 8/15, partly because the
+candidate sometimes invented a root-cause label.
+
+**The candidate prompt had a simulator-specific advantage:** it names the kinds of log message the
+simulator writes. Do not read this as evidence about other telemetry.
+
+[Method, limitations and evidence](experiments/REPORT.md) · [generated tables](experiments/RESULTS.md)
+
 ## Architecture
 
 See [docs/architecture.md](docs/architecture.md). One process: FastAPI serves the API and the
@@ -89,11 +119,13 @@ docker build -t agent-regression-tester .
 docker run -p 127.0.0.1:8000:8000 agent-regression-tester
 ```
 
-Without `ART_OPERATOR_TOKEN` the container is read-only.
+Without `ART_OPERATOR_TOKEN` the container is read-only and shows the stored experiment.
 
 ## Limitations
 
 - Synthetic incidents, six fault types, written by the same author as the checks.
+- One small local 4-bit model in the experiment.
+- Read endpoints have no rate limit; each comparison recomputes the bootstrap.
 - One operator, one active run, one process. No accounts, queue or rate limiting.
 - A hung custom adapter cannot be forcibly stopped.
 - Redaction is pattern-based.
