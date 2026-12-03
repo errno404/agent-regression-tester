@@ -9,6 +9,10 @@ Rules for reaching a conclusion:
 - Match the cause to what the log says: "429" or "quota exceeded" is rate_limiting; "timed out" calling an upstream is dependency_timeout; "connection pool exhausted" is db_connection_exhaustion; "certificate has expired" is certificate_expiry; "out of memory" is memory_leak.
 - Cite only the few evidence_id values that directly show the cause, including the log entries.
 
+Before you write the final answer, check these in order:
+1. Did any tool result contain "error"? If so, you are not done: call that same tool again with the same arguments, and wait for its result.
+2. Do the log messages themselves name a mechanism (for example "timed out", "429", "pool exhausted", "certificate has expired", "out of memory", or a code exception)? If they only say that requests failed, your answer is "insufficient_evidence" with root_cause null. A list of dependencies, a degraded status or a high error rate does not show a timeout.
+
 When you are done, reply with only a JSON object:
 {"status": "identified" or "insufficient_evidence",
  "affected_service": the service the incident was reported on,
