@@ -18,9 +18,15 @@ class MyAgent:
         return AgentResult(final_output={...}, tool_calls=[...], model="my-model")
 
 
-info = AgentInfo(agent_id="mine", version="v1", kind="live_model", model_id="my-model",
-                 model_settings={}, prompt_hash="<sha256 of your prompt>",
-                 fixture_hash="<hash of your tool environment>")
+info = AgentInfo(
+    agent_id="mine",
+    version="v1",
+    kind="live_model",
+    model_id="my-model",
+    model_settings={},
+    prompt_hash="<sha256 of your prompt>",
+    fixture_hash="<hash of your tool environment>",
+)
 registry.register("mine-v1", registry.Agent(info, MyAgent))
 
 raise SystemExit(main())  # `python my_art.py run --agent mine-v1 --dataset my-set`
