@@ -7,8 +7,8 @@ For engineers who change an agent's prompt, model or tools and need to know:
 
 ![Comparing two prompt versions on 32 held-out cases](docs/media/compare.png)
 
-**Walkthrough** ([63-second video](docs/media/walkthrough.mp4)): pick an agent and dataset and run
-it → compare two runs → open a changed case → read the checks and the recorded tool calls.
+**Walkthrough** ([63-second captioned video](docs/media/walkthrough.mp4), stored runs): open a run →
+compare two runs → open a failed case → read the checks and the recorded tool calls.
 
 | Run results | Failure investigation | Tool evidence | Mobile |
 |---|---|---|---|
