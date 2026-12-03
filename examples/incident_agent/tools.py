@@ -52,9 +52,17 @@ TOOLS: dict[str, tuple[type[Args], str]] = {
 
 
 def schemas() -> list[dict]:
-    return [{"type": "function", "function": {"name": name, "description": text,
-                                              "parameters": model.model_json_schema()}}
-            for name, (model, text) in TOOLS.items()]
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": name,
+                "description": text,
+                "parameters": model.model_json_schema(),
+            },
+        }
+        for name, (model, text) in TOOLS.items()
+    ]
 
 
 class Environment:
@@ -67,8 +75,12 @@ class Environment:
         self.calls: list[ToolCall] = []
 
     def call(self, call_id: str, name: str, raw_arguments: str) -> ToolCall:
-        record = {"call_id": call_id, "index": len(self.calls), "name": name,
-                  "raw_arguments": raw_arguments[:2000]}
+        record = {
+            "call_id": call_id,
+            "index": len(self.calls),
+            "name": name,
+            "raw_arguments": raw_arguments[:2000],
+        }
         started = time.monotonic()
         if name not in TOOLS:
             call = ToolCall(**record, status="rejected", error=f"unknown tool: {name}")
@@ -76,10 +88,12 @@ class Environment:
             try:
                 arguments = TOOLS[name][0].model_validate_json(raw_arguments or "{}")
             except ValidationError as error:
-                detail = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}"
-                                   for e in error.errors())
-                call = ToolCall(**record, status="rejected", arguments={},
-                                error=f"invalid arguments: {detail}")
+                detail = "; ".join(
+                    f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()
+                )
+                call = ToolCall(
+                    **record, status="rejected", arguments={}, error=f"invalid arguments: {detail}"
+                )
             else:
                 record["arguments"] = arguments.model_dump()
                 try:
@@ -108,11 +122,16 @@ class Environment:
             series = data["metrics"][args.metric]
             points = [p for p in series["points"] if inside(p[0])]
             step = max(1, len(points) // 12)
-            return {"evidence_id": series["evidence_id"], "service": args.service,
-                    "metric": args.metric, "points": points[::step]}
+            return {
+                "evidence_id": series["evidence_id"],
+                "service": args.service,
+                "metric": args.metric,
+                "points": points[::step],
+            }
         if name == "search_logs":
-            found = [e for e in data["logs"]
-                     if inside(e["time"]) and args.level in ("ALL", e["level"])]
+            found = [
+                e for e in data["logs"] if inside(e["time"]) and args.level in ("ALL", e["level"])
+            ]
             # At most 40 entries, sampled across the window.
             step = max(1, -(-len(found) // 40))
             return {"total_matches": len(found), "entries": found[::step]}

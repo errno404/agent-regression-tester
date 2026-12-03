@@ -25,8 +25,12 @@ from .registry import Agent
 from .storage import Storage, now
 
 MAX_TRIALS_PER_RUN = 300
-EXECUTION = {"max_turns": 8, "max_tool_calls": 12, "trial_deadline_s": 240,
-             "request_timeout_s": 180}
+EXECUTION = {
+    "max_turns": 8,
+    "max_tool_calls": 12,
+    "trial_deadline_s": 240,
+    "request_timeout_s": 180,
+}
 
 
 class Busy(RuntimeError):
@@ -57,8 +61,9 @@ class Runner:
         self._cancel: dict[str, threading.Event] = {}
         self._threads: dict[str, threading.Thread] = {}
 
-    def start(self, agent: Agent, dataset: Dataset, trials: int,
-              background: bool = True) -> EvaluationRun:
+    def start(
+        self, agent: Agent, dataset: Dataset, trials: int, background: bool = True
+    ) -> EvaluationRun:
         if not 1 <= trials <= 10:
             raise ValueError("trials must be between 1 and 10")
         total = trials * len(dataset.cases)
@@ -69,23 +74,34 @@ class Runner:
         try:
             info = agent.info
             run = EvaluationRun(
-                run_id=f"run_{uuid.uuid4().hex[:12]}", state="pending", kind=info.kind,
-                total_trials=total, created_at=now(),
+                run_id=f"run_{uuid.uuid4().hex[:12]}",
+                state="pending",
+                kind=info.kind,
+                total_trials=total,
+                created_at=now(),
                 manifest=RunManifest(
-                    agent_id=info.agent_id, agent_version=info.version,
-                    prompt_hash=info.prompt_hash, dataset_id=f"{dataset.id}@{dataset.version}",
-                    dataset_hash=digest(dataset.model_dump()), fixture_hash=info.fixture_hash,
-                    evaluator_hash=evaluator_hash(), model_id=info.model_id,
-                    model_settings=info.model_settings, trials=trials,
-                    execution=self.execution))
+                    agent_id=info.agent_id,
+                    agent_version=info.version,
+                    prompt_hash=info.prompt_hash,
+                    dataset_id=f"{dataset.id}@{dataset.version}",
+                    dataset_hash=digest(dataset.model_dump()),
+                    fixture_hash=info.fixture_hash,
+                    evaluator_hash=evaluator_hash(),
+                    model_id=info.model_id,
+                    model_settings=info.model_settings,
+                    trials=trials,
+                    execution=self.execution,
+                ),
+            )
             self.storage.create_run(run)
             cancel = self._cancel[run.run_id] = threading.Event()
         except BaseException:
             self._slot.release()
             raise
         if background:
-            thread = threading.Thread(target=self._work, args=(run, agent, dataset, cancel),
-                                      daemon=True)
+            thread = threading.Thread(
+                target=self._work, args=(run, agent, dataset, cancel), daemon=True
+            )
             self._threads[run.run_id] = thread
             thread.start()
         else:
@@ -102,8 +118,9 @@ class Runner:
         if thread := self._threads.get(run_id):
             thread.join(timeout)
 
-    def _work(self, run: EvaluationRun, agent: Agent, dataset: Dataset,
-              cancel: threading.Event) -> None:
+    def _work(
+        self, run: EvaluationRun, agent: Agent, dataset: Dataset, cancel: threading.Event
+    ) -> None:
         try:
             self.storage.set_state(run.run_id, "running")
             # Interleave trials (all cases once, then again) so drift affects cases evenly.
@@ -123,10 +140,13 @@ class Runner:
     def _trial(self, run, agent, case, index, cancel) -> None:
         deadline = self.execution["trial_deadline_s"]
         context = RunContext(
-            deadline=time.monotonic() + deadline, cancel=cancel, trial_index=index,
+            deadline=time.monotonic() + deadline,
+            cancel=cancel,
+            trial_index=index,
             max_turns=self.execution["max_turns"],
             max_tool_calls=self.execution["max_tool_calls"],
-            request_timeout_s=self.execution["request_timeout_s"])
+            request_timeout_s=self.execution["request_timeout_s"],
+        )
         task = AgentTask(case_id=case.id, instruction=case.instruction, scenario_id=case.scenario)
         started = time.monotonic()
         try:
@@ -140,6 +160,14 @@ class Runner:
         status, checks = evaluator.evaluate(case, result)
         if cancel.is_set() and result.error:
             status, checks = "cancelled", []
-        self.storage.add_trial(TrialResult(
-            trial_id=f"{run.run_id}.{case.id}.{index}", run_id=run.run_id, case_id=case.id,
-            trial_index=index, status=status, checks=checks, result=result))
+        self.storage.add_trial(
+            TrialResult(
+                trial_id=f"{run.run_id}.{case.id}.{index}",
+                run_id=run.run_id,
+                case_id=case.id,
+                trial_index=index,
+                status=status,
+                checks=checks,
+                result=result,
+            )
+        )

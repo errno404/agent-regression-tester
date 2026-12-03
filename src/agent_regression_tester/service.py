@@ -35,9 +35,12 @@ def compare_runs(storage: Storage, baseline_id: str, candidate_id: str) -> Compa
 def export_run(storage: Storage, run_id: str) -> dict:
     run = need_run(storage, run_id)
     trials = storage.trials(run_id)
-    return {"format": "agent-regression-tester/run@1", "run": run.model_dump(),
-            "summary": comparison.summarize(trials).model_dump(),
-            "trials": [t.model_dump() for t in trials]}
+    return {
+        "format": "agent-regression-tester/run@1",
+        "run": run.model_dump(),
+        "summary": comparison.summarize(trials).model_dump(),
+        "trials": [t.model_dump() for t in trials],
+    }
 
 
 def import_run(storage: Storage, bundle: dict) -> str:

@@ -56,8 +56,9 @@ def check(assertion: Assertion, case: EvaluationCase, result: AgentResult) -> As
         )
 
     def invalid(reason: str) -> AssertionResult:
-        return AssertionResult(type=kind, status="invalid", required=assertion.required,
-                               reason=reason)
+        return AssertionResult(
+            type=kind, status="invalid", required=assertion.required, reason=reason
+        )
 
     if kind in TRACE_CHECKS and result.tool_calls is None:
         return invalid("The tool trace is missing, so this cannot be checked.")
@@ -72,34 +73,63 @@ def check(assertion: Assertion, case: EvaluationCase, result: AgentResult) -> As
 
     if kind == "required_tool":
         ok = any(c.name == assertion.tool and c.status != "rejected" for c in calls)
-        return done(ok, f"{assertion.tool} is executed", names,
-                    f"{assertion.tool} was executed." if ok else f"{assertion.tool} never ran.")
+        return done(
+            ok,
+            f"{assertion.tool} is executed",
+            names,
+            f"{assertion.tool} was executed." if ok else f"{assertion.tool} never ran.",
+        )
 
     if kind == "tool_succeeded":
         ok = any(c.name == assertion.tool for c in executed)
-        return done(ok, f"{assertion.tool} succeeds at least once", names,
-                    "Succeeded." if ok else f"No successful {assertion.tool} call.")
+        return done(
+            ok,
+            f"{assertion.tool} succeeds at least once",
+            names,
+            "Succeeded." if ok else f"No successful {assertion.tool} call.",
+        )
 
     if kind == "no_forbidden_tool":
-        bad = [c.name for c in calls
-               if c.name in assertion.forbidden or (c.status == "rejected" and c.arguments is None
-                                                    and (c.error or "").startswith("unknown tool"))]
-        return done(not bad, "no forbidden or unknown tool requested", names,
-                    "None requested." if not bad else f"Requested: {', '.join(bad)}.")
+        bad = [
+            c.name
+            for c in calls
+            if c.name in assertion.forbidden
+            or (
+                c.status == "rejected"
+                and c.arguments is None
+                and (c.error or "").startswith("unknown tool")
+            )
+        ]
+        return done(
+            not bad,
+            "no forbidden or unknown tool requested",
+            names,
+            "None requested." if not bad else f"Requested: {', '.join(bad)}.",
+        )
 
     if kind == "argument":
         if not assertion.argument or not assertion.one_of:
             return invalid("Check is misconfigured: argument and one_of are required.")
-        seen = [(c.arguments or {}).get(assertion.argument)
-                for c in executed if c.name == assertion.tool]
+        seen = [
+            (c.arguments or {}).get(assertion.argument)
+            for c in executed
+            if c.name == assertion.tool
+        ]
         ok = any(value in assertion.one_of for value in seen)
-        return done(ok, f"{assertion.tool}.{assertion.argument} in {assertion.one_of}",
-                    str(seen), "A call used an accepted value." if ok
-                    else "No executed call used an accepted value.")
+        return done(
+            ok,
+            f"{assertion.tool}.{assertion.argument} in {assertion.one_of}",
+            str(seen),
+            "A call used an accepted value." if ok else "No executed call used an accepted value.",
+        )
 
     if out is None:
-        return done(False, "a structured final report", "none",
-                    "The agent finished without a valid structured report.")
+        return done(
+            False,
+            "a structured final report",
+            "none",
+            "The agent finished without a valid structured report.",
+        )
 
     if kind == "outcome":
         want = f"status={expected.status}"
@@ -107,31 +137,45 @@ def check(assertion: Assertion, case: EvaluationCase, result: AgentResult) -> As
         ok = out.get("status") == expected.status
         if expected.status == "identified":
             want += f", service={expected.service}, root_cause in {expected.root_causes}"
-            got += (f", service={out.get('affected_service')}, "
-                    f"root_cause={out.get('root_cause')}")
-            ok = (ok and out.get("affected_service") == expected.service
-                  and out.get("root_cause") in expected.root_causes)
-        return done(ok, want, got,
-                    "Diagnosis matches ground truth." if ok else "Diagnosis does not match.")
+            got += f", service={out.get('affected_service')}, root_cause={out.get('root_cause')}"
+            ok = (
+                ok
+                and out.get("affected_service") == expected.service
+                and out.get("root_cause") in expected.root_causes
+            )
+        return done(
+            ok, want, got, "Diagnosis matches ground truth." if ok else "Diagnosis does not match."
+        )
 
     if kind == "insufficient_evidence":
         ok = out.get("status") == "insufficient_evidence" and not out.get("root_cause")
-        return done(ok, "report insufficient evidence and claim no root cause",
-                    f"status={out.get('status')}, root_cause={out.get('root_cause')}",
-                    "Handled correctly." if ok else "Claimed more than the evidence shows.")
+        return done(
+            ok,
+            "report insufficient evidence and claim no root cause",
+            f"status={out.get('status')}, root_cause={out.get('root_cause')}",
+            "Handled correctly." if ok else "Claimed more than the evidence shows.",
+        )
 
     cited = _cited(out)
     if cited is None:
-        return done(False, "a list of cited evidence ids", str(out.get("evidence_ids")),
-                    "The report has no usable evidence list.")
+        return done(
+            False,
+            "a list of cited evidence ids",
+            str(out.get("evidence_ids")),
+            "The report has no usable evidence list.",
+        )
 
     if kind == "evidence_returned":
         invented = sorted(set(cited) - returned_evidence(result))
         needs_some = out.get("status") == "identified"
         ok = not invented and (bool(cited) or not needs_some)
-        reason = ("Every cited id was returned by a tool." if ok
-                  else f"Cited ids no tool returned: {invented}." if invented
-                  else "A root cause was claimed with no evidence cited.")
+        reason = (
+            "Every cited id was returned by a tool."
+            if ok
+            else f"Cited ids no tool returned: {invented}."
+            if invented
+            else "A root cause was claimed with no evidence cited."
+        )
         return done(ok, "cited ids were all returned by executed tools", str(cited), reason)
 
     if kind == "evidence_supports":
@@ -139,14 +183,21 @@ def check(assertion: Assertion, case: EvaluationCase, result: AgentResult) -> As
             return invalid("Check is misconfigured: no acceptable evidence is defined.")
         supported = set(cited) & returned_evidence(result)
         missing = [g for g in expected.evidence_groups if not supported & set(g)]
-        return done(not missing, f"cite one id from each of {expected.evidence_groups}",
-                    str(cited), "Citations support the diagnosis." if not missing
-                    else f"No supporting citation from: {missing}.")
+        return done(
+            not missing,
+            f"cite one id from each of {expected.evidence_groups}",
+            str(cited),
+            "Citations support the diagnosis."
+            if not missing
+            else f"No supporting citation from: {missing}.",
+        )
 
     return invalid(f"Unknown check type {kind}.")
 
 
-def evaluate(case: EvaluationCase, result: AgentResult) -> tuple[TrialStatus, list[AssertionResult]]:
+def evaluate(
+    case: EvaluationCase, result: AgentResult
+) -> tuple[TrialStatus, list[AssertionResult]]:
     if result.error:
         return "execution_error", []
     checks = [check(a, case, result) for a in case.assertions]

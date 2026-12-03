@@ -40,8 +40,10 @@ def datasets_dir() -> Path:
 
 
 def live_configured() -> bool:
-    return bool(os.environ.get("ART_MODEL") and
-                (os.environ.get("OPENAI_API_KEY") or os.environ.get("ART_MODEL_BASE_URL")))
+    return bool(
+        os.environ.get("ART_MODEL")
+        and (os.environ.get("OPENAI_API_KEY") or os.environ.get("ART_MODEL_BASE_URL"))
+    )
 
 
 def _live(version: str, prompt: str) -> Agent:
@@ -50,14 +52,26 @@ def _live(version: str, prompt: str) -> Agent:
     base_url = os.environ.get("ART_MODEL_BASE_URL") or None
 
     def build() -> IncidentAgent:
-        client = openai.OpenAI(base_url=base_url, max_retries=2,
-                               api_key=os.environ.get("OPENAI_API_KEY") or "local-no-key")
+        client = openai.OpenAI(
+            base_url=base_url,
+            max_retries=2,
+            api_key=os.environ.get("OPENAI_API_KEY") or "local-no-key",
+        )
         return IncidentAgent(client, model, model_id, prompt, SETTINGS)
 
-    return Agent(AgentInfo(
-        agent_id="incident-investigator", version=version, kind="live_model", model_id=model_id,
-        model_settings=SETTINGS, prompt_hash=hashlib.sha256(prompt.encode()).hexdigest(),
-        fixture_hash=fixture_hash(), description=f"Incident agent, prompt {version}"), build)
+    return Agent(
+        AgentInfo(
+            agent_id="incident-investigator",
+            version=version,
+            kind="live_model",
+            model_id=model_id,
+            model_settings=SETTINGS,
+            prompt_hash=hashlib.sha256(prompt.encode()).hexdigest(),
+            fixture_hash=fixture_hash(),
+            description=f"Incident agent, prompt {version}",
+        ),
+        build,
+    )
 
 
 def agents() -> dict[str, Agent]:
@@ -67,11 +81,19 @@ def agents() -> dict[str, Agent]:
             found[f"incident-{path.stem}"] = _live(path.stem, path.read_text())
     if os.environ.get("ART_ENABLE_SCRIPTED") == "1":
         for version, careful in (("scripted-basic", False), ("scripted-careful", True)):
-            found[version] = Agent(AgentInfo(
-                agent_id="incident-scripted", version=version, kind="scripted",
-                model_id="none (rule-based)", model_settings={}, prompt_hash=version,
-                fixture_hash=fixture_hash(), description="Rule-based, no language model"),
-                lambda careful=careful: ScriptedAgent(careful))
+            found[version] = Agent(
+                AgentInfo(
+                    agent_id="incident-scripted",
+                    version=version,
+                    kind="scripted",
+                    model_id="none (rule-based)",
+                    model_settings={},
+                    prompt_hash=version,
+                    fixture_hash=fixture_hash(),
+                    description="Rule-based, no language model",
+                ),
+                lambda careful=careful: ScriptedAgent(careful),
+            )
     found.update(_EXTRA)
     return found
 

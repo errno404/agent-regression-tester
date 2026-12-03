@@ -70,25 +70,45 @@ class Storage:
         with self.transaction() as db:
             db.execute(
                 "INSERT INTO runs VALUES (?,?,?,?,?,?,?,?)",
-                (run.run_id, run.state, run.kind, run.manifest.model_dump_json(),
-                 run.total_trials, run.created_at, run.finished_at, run.error))
+                (
+                    run.run_id,
+                    run.state,
+                    run.kind,
+                    run.manifest.model_dump_json(),
+                    run.total_trials,
+                    run.created_at,
+                    run.finished_at,
+                    run.error,
+                ),
+            )
 
     def set_state(self, run_id: str, state: str, error: str | None = None) -> None:
         finished = now() if state not in ("pending", "running") else None
         with self.transaction() as db:
-            db.execute("UPDATE runs SET state=?, error=?, finished_at=? WHERE run_id=?",
-                       (state, redact(error), finished, run_id))
+            db.execute(
+                "UPDATE runs SET state=?, error=?, finished_at=? WHERE run_id=?",
+                (state, redact(error), finished, run_id),
+            )
 
     def add_trial(self, trial: TrialResult) -> None:
         clean = TrialResult.model_validate(redact(trial.model_dump()))
         with self.transaction() as db:
-            db.execute("INSERT INTO trials VALUES (?,?,?,?,?,?)",
-                       (clean.trial_id, clean.run_id, clean.case_id, clean.trial_index,
-                        clean.status, clean.model_dump_json()))
+            db.execute(
+                "INSERT INTO trials VALUES (?,?,?,?,?,?)",
+                (
+                    clean.trial_id,
+                    clean.run_id,
+                    clean.case_id,
+                    clean.trial_index,
+                    clean.status,
+                    clean.model_dump_json(),
+                ),
+            )
 
     def _run(self, row: sqlite3.Row) -> EvaluationRun:
-        done = self.db.execute("SELECT COUNT(*) FROM trials WHERE run_id=?",
-                               (row["run_id"],)).fetchone()[0]
+        done = self.db.execute(
+            "SELECT COUNT(*) FROM trials WHERE run_id=?", (row["run_id"],)
+        ).fetchone()[0]
         data = dict(row)
         data["manifest"] = RunManifest.model_validate_json(data["manifest"])
         return EvaluationRun(**data, completed_trials=done)
@@ -101,19 +121,22 @@ class Storage:
     def list_runs(self, limit: int = 100) -> list[EvaluationRun]:
         with self.lock:
             rows = self.db.execute(
-                "SELECT * FROM runs ORDER BY created_at DESC, run_id DESC LIMIT ?", (limit,))
+                "SELECT * FROM runs ORDER BY created_at DESC, run_id DESC LIMIT ?", (limit,)
+            )
             return [self._run(r) for r in rows.fetchall()]
 
     def trials(self, run_id: str) -> list[TrialResult]:
         with self.lock:
             rows = self.db.execute(
-                "SELECT body FROM trials WHERE run_id=? ORDER BY case_id, trial_index", (run_id,))
+                "SELECT body FROM trials WHERE run_id=? ORDER BY case_id, trial_index", (run_id,)
+            )
             return [TrialResult.model_validate_json(r["body"]) for r in rows.fetchall()]
 
     def get_trial(self, run_id: str, trial_id: str) -> TrialResult | None:
         with self.lock:
-            row = self.db.execute("SELECT body FROM trials WHERE run_id=? AND trial_id=?",
-                                  (run_id, trial_id)).fetchone()
+            row = self.db.execute(
+                "SELECT body FROM trials WHERE run_id=? AND trial_id=?", (run_id, trial_id)
+            ).fetchone()
         return TrialResult.model_validate_json(row["body"]) if row else None
 
     def mark_interrupted(self) -> int:
@@ -121,7 +144,9 @@ class Storage:
         with self.transaction() as db:
             return db.execute(
                 "UPDATE runs SET state='interrupted', finished_at=? "
-                "WHERE state IN ('pending','running')", (now(),)).rowcount
+                "WHERE state IN ('pending','running')",
+                (now(),),
+            ).rowcount
 
     def backup(self, destination: str | Path) -> None:
         with self.lock:

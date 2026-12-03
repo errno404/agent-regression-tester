@@ -26,8 +26,9 @@ DEPENDENCIES = {
 }
 
 SIGNATURES = {
-    "db_connection_exhaustion":
-        "database error: connection pool exhausted, timed out waiting for a free connection to {db}",
+    "db_connection_exhaustion": (
+        "database error: connection pool exhausted, timed out waiting for a free connection to {db}"
+    ),
     "dependency_timeout": "upstream call to {dep} timed out after 5000ms",
     "bad_deployment": "unhandled exception: KeyError 'currency_code' in request handler",
     "memory_leak": "worker killed: out of memory (heap limit reached), restarting",
@@ -52,13 +53,21 @@ def simulate(spec: dict) -> dict:
     onset = spec["onset"]
     external, database = DEPENDENCIES[service]
     logs: list[dict] = []
-    series: dict[str, list] = {m: [] for m in
-                               ("error_rate", "latency_p95_ms", "db_connections", "memory_mb")}
+    series: dict[str, list] = {
+        m: [] for m in ("error_rate", "latency_p95_ms", "db_connections", "memory_mb")
+    }
     memory = 410.0
 
     def log(minute: int, level: str, message: str) -> None:
-        logs.append({"evidence_id": _eid("log", sid, len(logs)), "service": service,
-                     "time": iso(minute + rng.random()), "level": level, "message": message})
+        logs.append(
+            {
+                "evidence_id": _eid("log", sid, len(logs)),
+                "service": service,
+                "time": iso(minute + rng.random()),
+                "level": level,
+                "message": message,
+            }
+        )
 
     for minute in range(60):
         active = minute >= onset
@@ -112,23 +121,54 @@ def simulate(spec: dict) -> dict:
         log(onset + 8, "WARN", "garbage collection pause 2.4s, heap usage above 90%")
     logs.sort(key=lambda entry: entry["time"])
 
-    deployments = [{"evidence_id": _eid("dep", sid, "old"), "service": service,
-                    "time": iso(2), "version": "2026.01.14-1", "summary": "routine release"}]
+    deployments = [
+        {
+            "evidence_id": _eid("dep", sid, "old"),
+            "service": service,
+            "time": iso(2),
+            "version": "2026.01.14-1",
+            "summary": "routine release",
+        }
+    ]
     if fault == "bad_deployment":
-        deployments.append({"evidence_id": _eid("dep", sid, "bad"), "service": service,
-                            "time": iso(onset - 1), "version": "2026.01.15-2",
-                            "summary": "refactor price formatting in the request handler"})
+        deployments.append(
+            {
+                "evidence_id": _eid("dep", sid, "bad"),
+                "service": service,
+                "time": iso(onset - 1),
+                "version": "2026.01.15-2",
+                "summary": "refactor price formatting in the request handler",
+            }
+        )
     if spec.get("decoy_deploy"):
-        deployments.append({"evidence_id": _eid("dep", sid, "decoy"), "service": service,
-                            "time": iso(onset - 3), "version": "2026.01.15-3",
-                            "summary": "update footer copy and static assets"})
-    metrics = {name: {"evidence_id": _eid("met", sid, name), "points": points}
-               for name, points in series.items()}
+        deployments.append(
+            {
+                "evidence_id": _eid("dep", sid, "decoy"),
+                "service": service,
+                "time": iso(onset - 3),
+                "version": "2026.01.15-3",
+                "summary": "update footer copy and static assets",
+            }
+        )
+    metrics = {
+        name: {"evidence_id": _eid("met", sid, name), "points": points}
+        for name, points in series.items()
+    }
     recent = [v for _, v in series["error_rate"][-10:]]
-    health = {"evidence_id": _eid("hlt", sid), "service": service,
-              "status": "degraded" if sum(recent) / 10 > 0.05 else "healthy",
-              "error_rate_last_10m": round(sum(recent) / 10, 4),
-              "dependencies": DEPENDENCIES[service]}
-    return {"scenario_id": sid, "service": service, "window": [iso(0), iso(60)],
-            "health": health, "metrics": metrics, "logs": logs, "deployments": deployments,
-            "flaky_tool": spec.get("flaky_tool")}
+    health = {
+        "evidence_id": _eid("hlt", sid),
+        "service": service,
+        "status": "degraded" if sum(recent) / 10 > 0.05 else "healthy",
+        "error_rate_last_10m": round(sum(recent) / 10, 4),
+        "dependencies": DEPENDENCIES[service],
+    }
+    return {
+        "scenario_id": sid,
+        "service": service,
+        "window": [iso(0), iso(60)],
+        "health": health,
+        "metrics": metrics,
+        "logs": logs,
+        "deployments": deployments,
+        "flaky_tool": spec.get("flaky_tool"),
+    }

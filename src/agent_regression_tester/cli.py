@@ -16,8 +16,10 @@ def _print_run(storage: Storage, run_id: str) -> None:
     run = service.need_run(storage, run_id)
     s = comparison.summarize(storage.trials(run_id))
     print(f"{run.run_id}  {run.state}  {run.manifest.agent_version}  {run.manifest.dataset_id}")
-    print(f"  passed {s.passed}/{s.trials}  failed {s.failed}  "
-          f"execution errors {s.execution_error}  invalid {s.invalid}  cancelled {s.cancelled}")
+    print(
+        f"  passed {s.passed}/{s.trials}  failed {s.failed}  "
+        f"execution errors {s.execution_error}  invalid {s.invalid}  cancelled {s.cancelled}"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         import uvicorn
 
         from .api.app import create_app
+
         uvicorn.run(create_app(host=args.host), host=args.host, port=args.port)
         return 0
 
@@ -61,10 +64,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "run":
             agents, sets = registry.agents(), service.datasets()
             if args.agent not in agents or args.dataset not in sets:
-                raise LookupError(f"unknown agent or dataset. agents: {list(agents)} "
-                                  f"datasets: {list(sets)}")
-            result = Runner(storage).start(agents[args.agent], sets[args.dataset], args.trials,
-                                           background=False)
+                raise LookupError(
+                    f"unknown agent or dataset. agents: {list(agents)} datasets: {list(sets)}"
+                )
+            result = Runner(storage).start(
+                agents[args.agent], sets[args.dataset], args.trials, background=False
+            )
             _print_run(storage, result.run_id)
             return 0 if result.state == "completed" else 1
         elif args.command == "compare":
@@ -83,8 +88,7 @@ def main(argv: list[str] | None = None) -> int:
                 for trial in storage.trials(args.run_id):
                     if trial.status != "passed":
                         why = "; ".join(c.reason for c in trial.checks if c.status != "passed")
-                        print(f"  {trial.trial_id}  {trial.status}  "
-                              f"{why or trial.result.error}")
+                        print(f"  {trial.trial_id}  {trial.status}  {why or trial.result.error}")
         elif args.command == "export":
             text = json.dumps(service.export_run(storage, args.run_id), indent=1)
             if args.out:

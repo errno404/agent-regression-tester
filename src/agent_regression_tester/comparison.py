@@ -26,16 +26,25 @@ from .models import (
 )
 
 MUST_MATCH = (
-    "agent_id", "dataset_id", "dataset_hash", "fixture_hash", "evaluator_hash",
-    "model_id", "model_settings", "trials", "execution",
+    "agent_id",
+    "dataset_id",
+    "dataset_hash",
+    "fixture_hash",
+    "evaluator_hash",
+    "model_id",
+    "model_settings",
+    "trials",
+    "execution",
 )
 MAX_ERROR_SHARE = 0.05
 MIN_CASES = 10
 
 
 def summarize(trials: list[TrialResult]) -> RunSummary:
-    count = {s: sum(t.status == s for t in trials)
-             for s in ("passed", "failed", "execution_error", "invalid", "cancelled")}
+    count = {
+        s: sum(t.status == s for t in trials)
+        for s in ("passed", "failed", "execution_error", "invalid", "cancelled")
+    }
     n = len(trials)
     valid = count["passed"] + count["failed"]
     times = sorted(t.result.duration_ms for t in trials if t.status in ("passed", "failed"))
@@ -110,13 +119,16 @@ def compare(
     mismatched = [k for k in MUST_MATCH if a[k] != b[k]]
     if mismatched or baseline.kind != candidate.kind:
         base.compatible = False
-        base.reasons.append("Runs are not comparable; these differ: "
-                            + ", ".join(mismatched or ["run kind"]))
+        base.reasons.append(
+            "Runs are not comparable; these differ: " + ", ".join(mismatched or ["run kind"])
+        )
         return base
 
     left, right = _by_case(baseline_trials), _by_case(candidate_trials)
-    for label, run, summary in (("Baseline", baseline, base.baseline),
-                                ("Candidate", candidate, base.candidate)):
+    for label, run, summary in (
+        ("Baseline", baseline, base.baseline),
+        ("Candidate", candidate, base.candidate),
+    ):
         if run.state != "completed" or run.completed_trials != run.total_trials:
             base.reasons.append(f"{label} run is {run.state}, not completed.")
         if summary.invalid or summary.cancelled:
@@ -137,11 +149,19 @@ def compare(
 
     for case_id in sorted(left):
         before, after = rate(left[case_id]), rate(right[case_id])
-        base.cases.append(CaseComparison(
-            case_id=case_id, baseline_rate=before, candidate_rate=after,
-            difference=after - before,
-            change="improved" if after > before else "regressed" if after < before
-            else "unchanged"))
+        base.cases.append(
+            CaseComparison(
+                case_id=case_id,
+                baseline_rate=before,
+                candidate_rate=after,
+                difference=after - before,
+                change="improved"
+                if after > before
+                else "regressed"
+                if after < before
+                else "unchanged",
+            )
+        )
 
     diffs = [c.difference for c in base.cases]
     base.difference = sum(diffs) / len(diffs)
@@ -154,13 +174,16 @@ def compare(
         base.verdict = decide(base.ci_low, base.ci_high, margin)
         base.reasons.append(
             f"95% interval {base.ci_low * 100:+.1f} to {base.ci_high * 100:+.1f} points "
-            f"against a {margin * 100:.0f}-point margin.")
+            f"against a {margin * 100:.0f}-point margin."
+        )
     if len(diffs) < 30:
         base.limitations.append("Small sample: fewer than 30 matched cases.")
     if all(d == 0 for d in diffs):
         base.limitations.append(
-            "No case changed. The zero-width interval does not show the versions are equivalent.")
+            "No case changed. The zero-width interval does not show the versions are equivalent."
+        )
     if min(base.baseline.success_rate or 0, base.candidate.success_rate or 0) >= 0.95:
         base.limitations.append(
-            "Ceiling effect: both versions pass almost everything, so differences are hard to see.")
+            "Ceiling effect: both versions pass almost everything, so differences are hard to see."
+        )
     return base

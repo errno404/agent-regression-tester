@@ -53,7 +53,14 @@ class ScriptedAgent:
             if cause == "bad_deployment" and deploys.status == "executed":
                 cited += [d["evidence_id"] for d in deploys.result["deployments"]][-1:]
         return AgentResult(
-            tool_calls=env.calls, model="scripted", model_turns=0,
-            final_output={"status": "identified" if cause else "insufficient_evidence",
-                          "affected_service": service, "root_cause": cause,
-                          "evidence_ids": cited, "explanation": "Matched a log signature."})
+            tool_calls=env.calls,
+            model="scripted",
+            model_turns=0,
+            final_output={
+                "status": "identified" if cause else "insufficient_evidence",
+                "affected_service": service,
+                "root_cause": cause,
+                "evidence_ids": cited,
+                "explanation": "Matched a log signature.",
+            },
+        )

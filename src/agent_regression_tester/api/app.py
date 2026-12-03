@@ -36,8 +36,9 @@ class StartRun(BaseModel):
     trials: int = Field(default=1, ge=1, le=10)
 
 
-def create_app(storage: Storage | None = None, host: str = "127.0.0.1",
-               web_dir: Path | None = None) -> FastAPI:
+def create_app(
+    storage: Storage | None = None, host: str = "127.0.0.1", web_dir: Path | None = None
+) -> FastAPI:
     token = os.environ.get("ART_OPERATOR_TOKEN") or None
     if token and len(token) < 16:
         raise RuntimeError("ART_OPERATOR_TOKEN must be at least 16 characters.")
@@ -50,12 +51,19 @@ def create_app(storage: Storage | None = None, host: str = "127.0.0.1",
         seed = os.environ.get("ART_SEED_DIR")
         if seed:
             import json
+
             for path in sorted(Path(seed).glob("run*.json")):
                 service.import_run(store, json.loads(path.read_text()))
         yield
 
-    app = FastAPI(title="Agent Regression Tester", version="0.1.0", lifespan=lifespan,
-                  docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+    app = FastAPI(
+        title="Agent Regression Tester",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        redoc_url=None,
+    )
     app.state.storage = store
     runner = app.state.runner = Runner(store)
 
@@ -70,15 +78,18 @@ def create_app(storage: Storage | None = None, host: str = "127.0.0.1",
         if request.method in ("POST", "PUT", "PATCH"):
             length = request.headers.get("content-length")
             if length is None or not length.isdigit() or int(length) > MAX_BODY:
-                return JSONResponse({"detail": "Request body missing a length or too large."},
-                                    status_code=413)
+                return JSONResponse(
+                    {"detail": "Request body missing a length or too large."}, status_code=413
+                )
         if access == "open":
             # Without a token, refuse other Host names (DNS rebinding) and foreign origins.
             name = (request.url.hostname or "").lower()
             origin = request.headers.get("origin")
             if name not in LOOPBACK | {"testserver"} or (
-                    request.method == "POST" and origin
-                    and origin.split("://")[-1] != request.headers.get("host")):
+                request.method == "POST"
+                and origin
+                and origin.split("://")[-1] != request.headers.get("host")
+            ):
                 return JSONResponse({"detail": "Cross-origin request refused."}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -87,7 +98,8 @@ def create_app(storage: Storage | None = None, host: str = "127.0.0.1",
         if not request.url.path.startswith("/api/docs"):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-                "frame-ancestors 'none'")
+                "frame-ancestors 'none'"
+            )
         return response
 
     @app.exception_handler(LookupError)
@@ -100,8 +112,10 @@ def create_app(storage: Storage | None = None, host: str = "127.0.0.1",
 
     def run_view(run_id: str) -> dict:
         run = service.need_run(store, run_id)
-        return {**run.model_dump(),
-                "summary": comparison.summarize(store.trials(run_id)).model_dump()}
+        return {
+            **run.model_dump(),
+            "summary": comparison.summarize(store.trials(run_id)).model_dump(),
+        }
 
     @app.get("/health")
     def health() -> dict:
@@ -109,15 +123,27 @@ def create_app(storage: Storage | None = None, host: str = "127.0.0.1",
 
     @app.get("/api/v1/agents")
     def agents() -> dict:
-        return {"access": access, "live_configured": registry.live_configured(),
-                "agents": [{"id": key, "version": a.info.version, "kind": a.info.kind,
-                            "model_id": a.info.model_id, "description": a.info.description}
-                           for key, a in registry.agents().items()]}
+        return {
+            "access": access,
+            "live_configured": registry.live_configured(),
+            "agents": [
+                {
+                    "id": key,
+                    "version": a.info.version,
+                    "kind": a.info.kind,
+                    "model_id": a.info.model_id,
+                    "description": a.info.description,
+                }
+                for key, a in registry.agents().items()
+            ],
+        }
 
     @app.get("/api/v1/datasets")
     def datasets() -> list[dict]:
-        return [{"id": d.id, "version": d.version, "split": d.split, "cases": len(d.cases)}
-                for d in service.datasets().values()]
+        return [
+            {"id": d.id, "version": d.version, "split": d.split, "cases": len(d.cases)}
+            for d in service.datasets().values()
+        ]
 
     @app.post("/api/v1/runs", status_code=202, dependencies=[Depends(operator)])
     def start(body: StartRun) -> dict:
@@ -140,12 +166,18 @@ def create_app(storage: Storage | None = None, host: str = "127.0.0.1",
     def run_detail(run_id: str) -> dict:
         view = run_view(run_id)
         view["trials"] = [
-            {"trial_id": t.trial_id, "case_id": t.case_id, "trial_index": t.trial_index,
-             "status": t.status, "duration_ms": t.result.duration_ms,
-             "tool_calls": len(t.result.tool_calls or []),
-             "reasons": [c.reason for c in t.checks if c.status != "passed"]
-             or ([t.result.error] if t.result.error else [])}
-            for t in store.trials(run_id)]
+            {
+                "trial_id": t.trial_id,
+                "case_id": t.case_id,
+                "trial_index": t.trial_index,
+                "status": t.status,
+                "duration_ms": t.result.duration_ms,
+                "tool_calls": len(t.result.tool_calls or []),
+                "reasons": [c.reason for c in t.checks if c.status != "passed"]
+                or ([t.result.error] if t.result.error else []),
+            }
+            for t in store.trials(run_id)
+        ]
         return view
 
     @app.post("/api/v1/runs/{run_id}/cancel", dependencies=[Depends(operator)])
@@ -171,9 +203,14 @@ def create_app(storage: Storage | None = None, host: str = "127.0.0.1",
 
     @app.get("/api/v1/runs/{run_id}/export")
     def export(run_id: str) -> JSONResponse:
-        return JSONResponse(service.export_run(store, run_id), headers={
-            "Content-Disposition": f'attachment; filename="run-{run_id}.json"'
-            if run_id.replace("_", "").isalnum() else "attachment"})
+        return JSONResponse(
+            service.export_run(store, run_id),
+            headers={
+                "Content-Disposition": f'attachment; filename="run-{run_id}.json"'
+                if run_id.replace("_", "").isalnum()
+                else "attachment"
+            },
+        )
 
     dist = web_dir or Path(os.environ.get("ART_WEB_DIR") or "web/dist")
     if (dist / "index.html").is_file():
