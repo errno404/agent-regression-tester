@@ -128,3 +128,8 @@
     @apply font-sans;
     }
 }
+/* Native controls and scrollbars follow the theme; compared numbers line up. */
+:root { color-scheme: light; }
+.dark { color-scheme: dark; }
+table { font-variant-numeric: tabular-nums; }
+h1, h2, h3 { text-wrap: balance; }

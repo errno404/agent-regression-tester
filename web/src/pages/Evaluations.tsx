@@ -18,36 +18,54 @@ function NewRun({ onStarted }: { onStarted: (id: string) => void }) {
   const [trials, setTrials] = useState(1);
   const [token, setToken] = useState(sessionStorage.getItem("art-token") ?? "");
   const [error, setError] = useState("");
-  const chosen = datasets.data?.find((d) => d.id === dataset);
-  const access = agents.data?.access;
+    const access = agents.data?.access;
+  const visitor = access === "public";
+  const maxTrials = agents.data?.max_trials ?? 10;
+  // A visitor can press Run straight away.
+  const agentId = agent || (visitor ? "scripted-basic" : "");
+  const datasetId = dataset || (visitor ? "incident-dev" : "");
+  const [busy, setBusy] = useState(false);
+  const chosen = datasets.data?.find((d) => d.id === datasetId);
+  const described = agents.data?.agents.find((a) => a.id === agentId)?.description;
 
   async function start() {
     setError("");
+    setBusy(true);
     try {
-      const run = await api<Run>("/runs", { method: "POST", body: JSON.stringify({ agent, dataset, trials }) });
+      const run = await api<Run>("/runs", { method: "POST",
+        body: JSON.stringify({ agent: agentId, dataset: datasetId, trials }) });
       onStarted(run.run_id);
     } catch (e) { setError((e as Error).message); }
+    setBusy(false);
   }
 
   return (
     <Card>
-      <CardHeader><CardTitle><h2>New evaluation</h2></CardTitle></CardHeader>
+      <CardHeader><CardTitle><h2>{visitor ? "Try an evaluation" : "New evaluation"}</h2></CardTitle></CardHeader>
       <CardContent className="grid gap-3">
         {(agents.error || datasets.error) && <Notice tone="error">{agents.error ?? datasets.error}</Notice>}
         {access === "read_only" ? (
           <Notice>This instance is read-only. Browse the stored runs, or run it locally to evaluate an agent.</Notice>
         ) : (
           <>
+            {visitor && (
+              <p className="text-sm">
+                Runs here use two <strong>rule-based agents, not a language model</strong>, so you can try the
+                workflow for free: run <code>scripted-basic</code>, then <code>scripted-careful</code>, then compare
+                them. Your runs are visible to other visitors and removed within an hour. The real LLM
+                experiment is listed separately below and is read-only.
+              </p>
+            )}
             {agents.data && agents.data.agents.length === 0 && (
               <Notice>No agent is configured. Set ART_MODEL with OPENAI_API_KEY or ART_MODEL_BASE_URL, then restart.</Notice>
             )}
             <div className="grid gap-3 sm:grid-cols-3">
-              <Select label="Agent version" value={agent} onChange={setAgent}
+              <Select label="Agent version" value={agentId} onChange={setAgent}
                 options={(agents.data?.agents ?? []).map((a) => [a.id, a.id])} />
-              <Select label="Dataset" value={dataset} onChange={setDataset}
+              <Select label="Dataset" value={datasetId} onChange={setDataset}
                 options={(datasets.data ?? []).map((d) => [d.id, `${d.id} (${d.cases} cases)`])} />
               <Field label="Trials per case">
-                <Input type="number" min={1} max={10} value={trials}
+                <Input type="number" name="trials" inputMode="numeric" autoComplete="off" min={1} max={maxTrials} value={trials}
                   onChange={(e) => setTrials(Number(e.target.value))} />
               </Field>
             </div>
@@ -58,15 +76,16 @@ function NewRun({ onStarted }: { onStarted: (id: string) => void }) {
               </Field>
             )}
             <div className="flex flex-wrap items-center gap-3">
-              <Button onClick={start} disabled={!agent || !dataset || trials < 1 || trials > 10}>
-                <Play /> Run evaluation
+              <Button onClick={start} disabled={busy || !agentId || !datasetId || trials < 1 || trials > maxTrials}>
+                <Play /> {busy ? "Running…" : "Run evaluation"}
               </Button>
               {chosen && (
                 <span className="text-sm text-muted-foreground">
-                  {chosen.cases * trials} agent executions. Cost is not estimated.
+                  {chosen.cases * trials} agent executions. {visitor ? "No model is called." : "Cost is not estimated."}
                 </span>
               )}
             </div>
+            {described && <p className="text-sm text-muted-foreground">{described}</p>}
             {error && <Notice tone="error">{error}</Notice>}
           </>
         )}
@@ -75,7 +94,15 @@ function NewRun({ onStarted }: { onStarted: (id: string) => void }) {
   );
 }
 
-function Detail({ id }: { id: string }) {
+/** The newest other finished run of the same kind and dataset, older runs preferred as baseline. */
+function partnerOf(run: Run, runs: Run[]) {
+  const same = runs.filter((r) => r.run_id !== run.run_id && r.state === "completed" && r.kind === run.kind
+    && r.manifest.dataset_id === run.manifest.dataset_id && r.manifest.trials === run.manifest.trials
+    && r.manifest.agent_version !== run.manifest.agent_version);
+  return same[0];
+}
+
+function Detail({ id, runs }: { id: string; runs: Run[] }) {
   const [active, setActive] = useState(true);
   const { data: run, error } = useApi<RunDetail>(`/runs/${id}`, active ? 1500 : 0);
   const running = run?.state === "running" || run?.state === "pending";
@@ -83,6 +110,10 @@ function Detail({ id }: { id: string }) {
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!run) return <Notice>Loading run…</Notice>;
   const s = run.summary;
+  const partner = run.state === "completed" ? partnerOf(run, runs) : undefined;
+  // By version name when both are versions of one agent, so v1 or basic is the baseline.
+  const [baseline, candidate] = partner && partner.manifest.agent_version < run.manifest.agent_version
+    ? [partner.run_id, run.run_id] : [run.run_id, partner?.run_id ?? ""];
   const outcomes = [
     { name: "passed", value: s.passed, fill: "#15803d" },
     { name: "failed", value: s.failed, fill: "#b91c1c" },
@@ -113,6 +144,11 @@ function Detail({ id }: { id: string }) {
               <Square /> Cancel
             </Button>
           )}
+          {partner && (
+            <Button onClick={() => go("compare", { baseline, candidate })}>
+              Compare with {partner.manifest.agent_version}
+            </Button>
+          )}
           <Button variant="outline" onClick={() => go("failures", { run: id })}>Investigate failures</Button>
           <Button variant="outline" asChild>
             <a href={`/api/v1/runs/${id}/export`} download><Download /> Export JSON</a>
@@ -131,8 +167,9 @@ function Detail({ id }: { id: string }) {
           </ResponsiveContainer>
         </figure>
         <p className="text-sm text-muted-foreground">
-          {count(s.tool_calls)} tool calls · median latency {seconds(s.latency_median_ms)} · p95 {seconds(s.latency_p95_ms)} ·
-          tokens in {count(s.prompt_tokens)}, out {count(s.completion_tokens)}
+          {run.kind === "scripted"
+            ? `${count(s.tool_calls)} tool calls. No model is called, so latency and tokens are not meaningful.`
+            : `${count(s.tool_calls)} tool calls · median latency ${seconds(s.latency_median_ms)} · p95 ${seconds(s.latency_p95_ms)} · tokens in ${count(s.prompt_tokens)}, out ${count(s.completion_tokens)}`}
         </p>
         <Table>
           <TableHeader><TableRow><TableHead>Case</TableHead><TableHead>Trial</TableHead><TableHead>Result</TableHead><TableHead>Why</TableHead></TableRow></TableHeader>
@@ -154,40 +191,57 @@ function Detail({ id }: { id: string }) {
   );
 }
 
+function RunTable({ title, note, runs, selected }: { title: string; note?: string; runs: Run[]; selected: string | null }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle><h2>{title}</h2></CardTitle>
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader><TableRow><TableHead>Run</TableHead><TableHead>Dataset</TableHead><TableHead>Passed</TableHead><TableHead>State</TableHead><TableHead>Source</TableHead></TableRow></TableHeader>
+          <TableBody>
+            {runs.map((r) => (
+              <TableRow key={r.run_id} data-state={r.run_id === selected ? "selected" : undefined}>
+                <TableCell>
+                  <button className="underline underline-offset-4" onClick={() => go("evaluations", { run: r.run_id })}>
+                    {r.manifest.agent_version} · {r.run_id.slice(4, 10)}
+                  </button>
+                </TableCell>
+                <TableCell>{r.manifest.dataset_id}</TableCell>
+                <TableCell>{r.summary.passed}/{r.summary.trials}</TableCell>
+                <TableCell><Status value={r.state} /></TableCell>
+                <TableCell><Kind kind={r.kind} /></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function Evaluations({ selected }: { selected: string | null }) {
   const runs = useApi<Run[]>("/runs", 3000);
+  const recorded = runs.data?.filter((r) => r.kind === "live_model") ?? [];
+  const scripted = runs.data?.filter((r) => r.kind === "scripted") ?? [];
+  const publicRuns = scripted.some((r) => r.temporary);
   return (
     <div className="grid gap-4">
       <NewRun onStarted={(id) => { runs.reload(); go("evaluations", { run: id }); }} />
-      {selected && <Detail key={selected} id={selected} />}
-      <Card>
-        <CardHeader><CardTitle><h2>Previous runs</h2></CardTitle></CardHeader>
-        <CardContent>
-          {runs.error && <Notice tone="error">{runs.error}</Notice>}
-          {runs.loading && <Notice>Loading runs…</Notice>}
-          {runs.data?.length === 0 && <Notice>No runs yet. Choose an agent and a dataset above.</Notice>}
-          {!!runs.data?.length && (
-            <Table>
-              <TableHeader><TableRow><TableHead>Run</TableHead><TableHead>Dataset</TableHead><TableHead>Passed</TableHead><TableHead>State</TableHead><TableHead>Source</TableHead></TableRow></TableHeader>
-              <TableBody>
-                {runs.data.map((r) => (
-                  <TableRow key={r.run_id} data-state={r.run_id === selected ? "selected" : undefined}>
-                    <TableCell>
-                      <button className="underline underline-offset-4" onClick={() => go("evaluations", { run: r.run_id })}>
-                        {r.manifest.agent_version} · {r.run_id.slice(4, 10)}
-                      </button>
-                    </TableCell>
-                    <TableCell>{r.manifest.dataset_id}</TableCell>
-                    <TableCell>{r.summary.passed}/{r.summary.trials}</TableCell>
-                    <TableCell><Status value={r.state} /></TableCell>
-                    <TableCell><Kind kind={r.kind} /></TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      {selected && <Detail key={selected} id={selected} runs={runs.data ?? []} />}
+      {runs.error && <Notice tone="error">{runs.error}</Notice>}
+      {runs.loading && <Notice>Loading runs…</Notice>}
+      {runs.data?.length === 0 && <Notice>No runs yet. Choose an agent and a dataset above.</Notice>}
+      {scripted.length > 0 && (
+        <RunTable title="Rule-based runs" runs={scripted} selected={selected}
+          note={publicRuns ? "No language model. Temporary: removed within an hour." : "No language model."} />
+      )}
+      {recorded.length > 0 && (
+        <RunTable title="Real LLM runs" runs={recorded} selected={selected}
+          note="Recorded executions of an actual language model." />
+      )}
     </div>
   );
 }

@@ -113,6 +113,10 @@ class Storage:
         data["manifest"] = RunManifest.model_validate_json(data["manifest"])
         return EvaluationRun(**data, completed_trials=done)
 
+    def delete_run(self, run_id: str) -> None:
+        with self.transaction() as db:
+            db.execute("DELETE FROM runs WHERE run_id=?", (run_id,))
+
     def get_run(self, run_id: str) -> EvaluationRun | None:
         with self.lock:
             row = self.db.execute("SELECT * FROM runs WHERE run_id=?", (run_id,)).fetchone()
@@ -121,7 +125,7 @@ class Storage:
     def list_runs(self, limit: int = 100) -> list[EvaluationRun]:
         with self.lock:
             rows = self.db.execute(
-                "SELECT * FROM runs ORDER BY created_at DESC, run_id DESC LIMIT ?", (limit,)
+                "SELECT * FROM runs ORDER BY created_at DESC, rowid DESC LIMIT ?", (limit,)
             )
             return [self._run(r) for r in rows.fetchall()]
 

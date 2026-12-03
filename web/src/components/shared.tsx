@@ -29,13 +29,13 @@ export function Status({ value }: { value: string }) {
 export function Kind({ kind }: { kind: Run["kind"] }) {
   return (
     <span className="rounded border px-1.5 py-0.5 text-xs text-muted-foreground">
-      {kind === "live_model" ? "real model" : "scripted, no model"}
+      {kind === "live_model" ? "real LLM, recorded" : "rule-based, not an LLM"}
     </span>
   );
 }
 
 export const runLabel = (r: Run) =>
-  `${r.manifest.agent_version} · ${r.manifest.dataset_id} · ${r.summary.passed}/${r.summary.trials} passed · ${r.run_id.slice(4, 10)}`;
+  `${r.kind === "scripted" ? "rule-based" : "real LLM"} · ${r.manifest.agent_version} · ${r.manifest.dataset_id} · ${r.summary.passed}/${r.summary.trials} passed · ${r.run_id.slice(4, 10)}`;
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (

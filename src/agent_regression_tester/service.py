@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from functools import lru_cache
 from pathlib import Path
 
 from . import comparison, registry
@@ -16,8 +17,14 @@ def database_path() -> Path:
 
 
 def datasets() -> dict[str, Dataset]:
-    found = (load_dataset(p) for p in sorted(registry.datasets_dir().glob("*.yaml")))
-    return {d.id: d for d in found}
+    return dict(_load_datasets(registry.datasets_dir()))
+
+
+# Dataset files are trusted and local; parsing them on every request is needless work.
+@lru_cache(maxsize=4)
+def _load_datasets(directory: Path) -> tuple[tuple[str, Dataset], ...]:
+    found = (load_dataset(p) for p in sorted(directory.glob("*.yaml")))
+    return tuple((d.id, d) for d in found)
 
 
 def need_run(storage: Storage, run_id: str) -> EvaluationRun:
@@ -27,9 +34,12 @@ def need_run(storage: Storage, run_id: str) -> EvaluationRun:
     return run
 
 
-def compare_runs(storage: Storage, baseline_id: str, candidate_id: str) -> ComparisonResult:
-    a, b = need_run(storage, baseline_id), need_run(storage, candidate_id)
-    return comparison.compare(a, storage.trials(a.run_id), b, storage.trials(b.run_id))
+def compare_runs(
+    storage: Storage, baseline_id: str, candidate_id: str, candidate_storage: Storage | None = None
+) -> ComparisonResult:
+    other = candidate_storage or storage
+    a, b = need_run(storage, baseline_id), need_run(other, candidate_id)
+    return comparison.compare(a, storage.trials(a.run_id), b, other.trials(b.run_id))
 
 
 def export_run(storage: Storage, run_id: str) -> dict:

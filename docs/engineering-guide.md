@@ -101,10 +101,29 @@ experiment's job.
 
 ## 13. Deployment
 A multi-stage Dockerfile builds the web files, installs Python from the lock file and runs as a
-non-root user. Without a token it serves stored evidence read-only.
+non-root user. Without a token it serves stored evidence read-only, unless public mode is on.
 **Q:** What breaks on a host with no persistent disk? **A:** Run history is lost on restart; only
 the seeded evidence returns.
 
-## 14. Boundaries and limits
+## 14. Public mode: letting strangers run something safely
+The hosted site lets anyone start an evaluation, so every input is narrowed on the server: two
+rule-based agents, two small datasets, at most 3 trials. The UI hiding an option is not a control;
+the API refuses it (422). Visitor runs go to a second, temporary database, so no request path can
+write to the published results. A rate limiter keeps a sliding window of timestamps per client and
+one for everyone; one lock allows a single evaluation at a time; old runs are deleted by age and
+count.
+Files: `public.py`, `api/app.py`. Tests: `tests/test_public.py`, `web/e2e/public.spec.ts`.
+
+**Q:** Why are there two limits? **A:** The per-client limit is fairness; it depends on knowing
+who the client is, which a proxy makes subtle. The total limit still holds if that fails.
+**Q:** Why not trust `X-Forwarded-For`? **A:** A proxy appends to it, so the client controls the
+start of the list. Use a header the proxy overwrites, and accept only a single valid address.
+**Q:** What bugs did review and testing find here? **A:** Runs created in the same second were
+ordered by random ID, so cleanup could remove the newest (fixed by ordering on insertion). Only
+two read endpoints were limited at first, while others cost more.
+**Q:** What would you change for real traffic? **A:** Shared counters outside the process, limits
+at the proxy, and accounts.
+
+## 15. Boundaries and limits
 See [SECURITY.md](../SECURITY.md) and the README's limitations. Main ones: synthetic incidents,
 one small local model, checks cover structure and citations rather than every sentence.

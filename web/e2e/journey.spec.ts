@@ -24,7 +24,7 @@ test("evaluate, compare, investigate and export, matching the API", async ({ pag
   const run = await (await request.get(`/api/v1/runs/${baseline}`)).json();
   await page.goto(`/#/evaluations?run=${baseline}`);
   await expect(page.getByTestId("progress")).toContainText(`${run.summary.passed}/${run.summary.trials} passed`);
-  await expect(page.getByText("scripted, no model").first()).toBeVisible();
+  await expect(page.getByText("rule-based, not an LLM").first()).toBeVisible();
 
   await page.getByRole("link", { name: "Compare", exact: true }).click();
   await page.getByLabel("Baseline run").selectOption(baseline);

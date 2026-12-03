@@ -25,6 +25,7 @@ flowchart LR
 | `security.py` | Redaction before persistence |
 | `service.py` | Operations shared by CLI and API |
 | `api/app.py` | HTTP, access control, static hosting |
+| `public.py` | Public mode: allowlist, rate limits, temporary visitor storage |
 | `examples/incident_agent/` | Reference agent, tools, simulator, datasets |
 
 ## Decisions

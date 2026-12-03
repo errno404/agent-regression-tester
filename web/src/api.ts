@@ -8,7 +8,7 @@ export type Manifest = { agent_version: string; dataset_id: string; model_id: st
 export type Run = {
   run_id: string; state: string; kind: "live_model" | "scripted"; manifest: Manifest;
   total_trials: number; completed_trials: number; created_at: string; error: string | null;
-  summary: Summary;
+  summary: Summary; temporary: boolean;
 };
 export type TrialRow = { trial_id: string; case_id: string; trial_index: number; status: string; reasons: string[] };
 export type RunDetail = Run & { trials: TrialRow[] };
@@ -27,8 +27,9 @@ export type Comparison = {
   ci_high: number | null; margin: number;
   cases: { case_id: string; baseline_rate: number; candidate_rate: number; change: string }[];
 };
-export type Agents = { access: "open" | "token" | "read_only"; live_configured: boolean;
+export type Agents = { access: "open" | "token" | "read_only" | "public"; live_configured: boolean; max_trials: number;
   agents: { id: string; kind: string; model_id: string; description: string }[] };
+
 export type DatasetInfo = { id: string; version: string; split: string; cases: number };
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {

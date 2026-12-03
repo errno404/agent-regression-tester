@@ -21,9 +21,9 @@ export function App() {
     <div className="mx-auto max-w-6xl px-4 pb-12">
       <a href="#main" className="sr-only focus:not-sr-only" onClick={(e) => { e.preventDefault(); document.getElementById("main")?.focus(); }}>Skip to content</a>
       <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b py-3">
-        <div>
+        <div className="max-w-xl">
           <h1 className="font-semibold">Agent Regression Tester</h1>
-          <p className="text-sm text-muted-foreground">Run evaluations, compare versions and investigate failures of tool-calling agents.</p>
+          <p className="text-sm text-muted-foreground">Did a change to your tool-calling agent break something that worked? Run evaluations, compare versions, investigate failures.</p>
         </div>
         <nav aria-label="Main" className="flex gap-1 sm:ml-auto">
           {PAGES.map(([id, label]) => (
