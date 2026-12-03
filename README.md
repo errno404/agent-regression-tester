@@ -34,7 +34,7 @@ experiment is listed separately and is read-only.
 **Locally.** Needs Python 3.12, [uv](https://docs.astral.sh/uv/) and Node 20.19+ or 22.
 
 ```bash
-git clone https://github.com/errno404/agent-regression-tester.git
+git clone https://github.com/rishi-swe/agent-regression-tester.git
 cd agent-regression-tester
 make setup
 ART_ENABLE_SCRIPTED=1 make serve
